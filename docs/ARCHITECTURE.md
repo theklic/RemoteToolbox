@@ -58,8 +58,16 @@ async `assemble()` factory and build the orchestrator *inside* their own loop
 
 The orchestrator never sees Ollama's wire format. Backends translate to/from
 [`LLMMessage`](../src/remotetoolbox/llm/base.py) (`role`, `content`,
-`tool_calls`, `name`). This keeps the loop backend-agnostic and makes adding a
+`tool_calls`, `name`, `images`). This keeps the loop backend-agnostic and makes adding a
 new backend a pure translation exercise.
+
+**Pictures** travel the same way:
+- An adapter attaches checked `Image`s to the user message.
+- The orchestrator keeps them for `agent.image_keep_turns` user turns, then swaps them for a text note.
+- Each backend encodes them for its server, and switches to its `vision_model` (if set) only while one is attached.
+
+So a text-only model can serve normal chat, and a vision model loads only when a
+picture arrives. Details: [Reference → orchestrator loop](REFERENCE.md#the-orchestrator-loop).
 
 ## Tools: native vs. MCP
 

@@ -5,9 +5,9 @@ extension point — implement it to add another local (or remote) model server.
 from __future__ import annotations
 
 from ..config import LLMConfig
-from .base import LLMBackend, LLMMessage, ToolCall
+from .base import Image, LLMBackend, LLMMessage, ToolCall
 
-__all__ = ["LLMBackend", "LLMMessage", "ToolCall", "build_backend"]
+__all__ = ["Image", "LLMBackend", "LLMMessage", "ToolCall", "build_backend"]
 
 
 def build_backend(config: LLMConfig) -> LLMBackend:

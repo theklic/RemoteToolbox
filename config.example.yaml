@@ -38,6 +38,7 @@ llm:
   # openai:
   #   host: http://localhost:8080
   #   model: ""               # empty = whatever the server has loaded
+  #   vision_model: ""        # model for messages with pictures ("" = use model)
 
 # The agent's behaviour.
 agent:
@@ -51,6 +52,8 @@ agent:
   # Max back-and-forth tool-calling rounds before the agent must answer.
   # Backend-neutral (applies to any LLM backend).
   max_tool_rounds: 6
+  # User turns a picture stays attached (follow-ups can see it); then a text note.
+  image_keep_turns: 3
 
 # Where your tools live. This directory is GITIGNORED — your tools are private.
 tools:

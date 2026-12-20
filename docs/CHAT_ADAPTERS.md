@@ -23,6 +23,13 @@ class ChatAdapter(ABC):
   the returned string back to the user. Use a stable `chat_id` per
   conversation/user so histories don't mix.
 - Optionally support a reset command via `self.orchestrator.reset(chat_id)`.
+- Optionally accept **pictures**: `handle(chat_id, text, images=[...])`. Build each
+  `Image` with `to_image(data)` from
+  [`chat/images.py`](../src/remotetoolbox/chat/images.py), which checks the format
+  from the first bytes and the size cap, and returns a reason string to show the user if
+  it refuses. If your platform splits albums into separate messages (Telegram
+  does), collect them and answer once. See `telegram.py`'s `_AlbumBuffer`.
+  Record a note such as `[1 picture] caption` in transcripts, never the bytes.
 
 ## Template
 

@@ -7,6 +7,13 @@ chat adapter calls with a user's text.
 
 Conversation history is kept per ``chat_id`` so multiple Telegram users (or
 threads) don't bleed into each other.
+
+Pictures ride on the user message they came with and stay attached for
+``agent.image_keep_turns`` user turns, so follow-up questions can still see them.
+After that the bytes are dropped and the message gets a short text note instead;
+the assistant's earlier reply about the picture stays in history as its
+description. That keeps later requests small and lets the backend go back to its
+normal (text) model.
 """
 
 from __future__ import annotations
@@ -16,10 +23,13 @@ import logging
 from collections import defaultdict
 
 from .config import AgentConfig
-from .llm.base import LLMBackend, LLMMessage
+from .llm.base import Image, LLMBackend, LLMMessage
 from .tooling import Toolset
 
 log = logging.getLogger(__name__)
+
+# Put in front of a user message whose picture has been retired from the conversation.
+IMAGE_RETIRED_NOTE = "[Picture sent here earlier; no longer attached. Your reply after it describes it.]"
 
 
 class Orchestrator:
@@ -49,8 +59,12 @@ class Orchestrator:
         await self.llm.aclose()
         await self.toolset.aclose()
 
-    async def handle(self, chat_id: str, user_text: str) -> str:
+    async def handle(
+        self, chat_id: str, user_text: str, images: list[Image] | None = None
+    ) -> str:
         """Process one user message and return the agent's text reply.
+
+        ``images`` are pictures sent with the message (for vision models).
 
         Operational failures (e.g. the LLM backend being unreachable) are caught
         and returned as a readable message rather than raised, so a chat frontend
@@ -58,7 +72,10 @@ class Orchestrator:
         """
         async with self._locks[chat_id]:
             history = self._histories[chat_id]
-            history.append(LLMMessage(role="user", content=user_text))
+            history.append(LLMMessage(role="user", content=user_text, images=list(images or [])))
+            self._retire_images(history)
+            if images:
+                log.info("chat=%s message with %d picture(s)", chat_id, len(images))
 
             messages = self._build_messages(history)
             tools = self.toolset.ollama_tools() or None
@@ -105,6 +122,17 @@ class Orchestrator:
         history.append(final)
         self._trim(history)
         return final.content or "I wasn't able to finish that in time."
+
+    def _retire_images(self, history: list[LLMMessage]) -> None:
+        """Drop pictures older than ``agent.image_keep_turns`` user turns (in place)."""
+        user_turns = 0
+        for msg in reversed(history):
+            if msg.role != "user":
+                continue
+            user_turns += 1
+            if msg.images and user_turns > self.agent.image_keep_turns:
+                msg.images = []
+                msg.content = f"{IMAGE_RETIRED_NOTE} {msg.content}".rstrip()
 
     def _build_messages(self, history: list[LLMMessage]) -> list[LLMMessage]:
         system = LLMMessage(role="system", content=self.agent.system_prompt)

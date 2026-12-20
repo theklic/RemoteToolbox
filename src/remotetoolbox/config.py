@@ -72,6 +72,8 @@ class OllamaConfig(_Strict):
     options: dict[str, Any] = Field(default_factory=dict)
     # Per-request timeout (seconds). Generation can be slow on modest hardware.
     request_timeout: float = 120.0
+    # Model to use when the conversation holds a picture ("" = always use `model`).
+    vision_model: str = ""
 
 
 class OpenAIConfig(_Strict):
@@ -85,6 +87,9 @@ class OpenAIConfig(_Strict):
     request_timeout: float = 120.0
     # How long to keep retrying while the server is unreachable or still loading (503).
     wait_for_server: float = 60.0
+    # Model to use when the conversation holds a picture ("" = always use `model`). Lets a
+    # text-only model serve normal chat while a vision model loads only for pictures.
+    vision_model: str = ""
 
 
 class LLMConfig(_Strict):
@@ -99,6 +104,9 @@ class AgentConfig(_Strict):
     # Max tool-call -> result -> model rounds per user message before a forced
     # final answer. Backend-neutral (lives here, not on a specific LLM config).
     max_tool_rounds: int = 6
+    # How many user turns a picture stays attached (its own turn included), so follow-up
+    # questions can still see it. After that it is swapped for a short text note.
+    image_keep_turns: int = Field(default=3, ge=1)
 
 
 class MCPServerConfig(_Strict):

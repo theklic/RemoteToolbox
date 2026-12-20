@@ -43,6 +43,9 @@ folder and restart.*
 - 🙈 **Nothing private gets shared.** This project is just the *framework* — your
   actual tools and passwords stay on your computer and are never uploaded. See
   [Security](docs/SECURITY.md).
+- 🖼️ **Can see pictures.** Send a photo with a question. With a vision model (or a
+  separate `vision_model` that loads only when a picture arrives), it reads labels,
+  screenshots and scenes, and can still call your tools about them.
 - 🐣 **Small on purpose.** This is for a handful of personal tools you'll really
   use — not a giant platform. Easy to understand, easy to tinker with.
 
