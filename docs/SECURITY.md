@@ -97,6 +97,19 @@ trust the tools it advertises. That means:
 - Its tool results flow back into the model, so the prompt-injection note above
   applies to them too.
 
+### Pictures
+
+Allowlisted users can send pictures (Telegram photos or image files):
+- **Format check:** each picture is checked by its first bytes, so only JPEG, PNG, GIF and BMP are accepted, whatever the file name says.
+- **Size limits:** pictures are capped at 10 MB, with up to 4 per message.
+- **Where they go:** the picture is sent to your configured model server and nowhere else.
+- **Logs:** transcripts record `[1 picture] caption`, never the image, and `Image`'s repr never prints the bytes.
+- **Memory:** pictures stay in memory for `agent.image_keep_turns` turns, then are dropped.
+
+Like any chat input, a picture is untrusted. Text written *inside* a picture (a
+sign, a screenshot of instructions) can steer the model, just as a web page can
+(see "Prompt injection" above).
+
 ### Proactive (outbound) messages
 
 Tools can send messages to you unprompted via `notify()` / `notify_agent()` (see

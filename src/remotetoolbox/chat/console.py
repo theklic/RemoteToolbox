@@ -3,7 +3,8 @@
 Zero external dependencies and no tokens required, so it's the default and the
 best way to verify your tools work before exposing anything remotely.
 
-Commands: ``/reset`` clears the conversation, ``/quit`` exits.
+Commands: ``/reset`` clears the conversation, ``/quit`` exits, and
+``/image PATH [question]`` sends a picture from disk (for testing vision models).
 """
 
 from __future__ import annotations
@@ -11,9 +12,21 @@ from __future__ import annotations
 import asyncio
 
 from .. import messaging
+from ..llm.base import Image
 from .base import ChatAdapter
+from .images import load_image_file
 
 _CHAT_ID = "console"
+_DEFAULT_PICTURE_PROMPT = "What's in this picture?"
+
+
+def parse_image_command(text: str) -> tuple[str, str] | None:
+    """``/image PATH [question]`` -> (path, question); None if it isn't that command."""
+    if text != "/image" and not text.startswith("/image "):
+        return None
+    _cmd, _, rest = text.partition(" ")
+    path, _, question = rest.strip().partition(" ")
+    return path, question.strip()
 
 
 class ConsoleAdapter(ChatAdapter):
@@ -33,7 +46,10 @@ class ConsoleAdapter(ChatAdapter):
         messaging.configure(
             send=self._send, loop=loop, default_to=_CHAT_ID, orchestrator=self.orchestrator
         )
-        print("RemoteToolbox console. Type a message, /reset to clear, /quit to exit.\n")
+        print(
+            "RemoteToolbox console. Type a message, /image PATH [question] to send a picture,"
+            " /reset to clear, /quit to exit.\n"
+        )
         try:
             while True:
                 try:
@@ -52,7 +68,20 @@ class ConsoleAdapter(ChatAdapter):
                     print("bot › (conversation cleared)\n")
                     continue
 
-                reply = await self.orchestrator.handle(_CHAT_ID, text)
+                images: list[Image] = []
+                image_cmd = parse_image_command(text)
+                if image_cmd is not None:
+                    path, question = image_cmd
+                    if not path:
+                        print("bot › usage: /image PATH [question]\n")
+                        continue
+                    got = load_image_file(path)
+                    if isinstance(got, str):
+                        print(f"bot › {got}\n")
+                        continue
+                    images, text = [got], question or _DEFAULT_PICTURE_PROMPT
+
+                reply = await self.orchestrator.handle(_CHAT_ID, text, images)
                 print(f"bot › {reply}\n")
         finally:
             messaging.reset()

@@ -19,12 +19,27 @@ class ToolCall:
 
 
 @dataclass
+class Image:
+    """A picture attached to a user message (raw bytes; backends encode them).
+
+    ``mime_type`` is the sniffed format, e.g. ``image/jpeg`` or ``image/png``.
+    """
+
+    data: bytes
+    mime_type: str = "image/jpeg"
+
+    def __repr__(self) -> str:  # never dump image bytes into logs or test output
+        return f"Image({self.mime_type}, {len(self.data)} bytes)"
+
+
+@dataclass
 class LLMMessage:
     """A single normalized chat message.
 
     ``role`` is one of: ``system``, ``user``, ``assistant``, ``tool``.
     Assistant messages may carry ``tool_calls``; tool messages carry the result
-    of a call plus the ``name`` of the tool that produced it.
+    of a call plus the ``name`` of the tool that produced it. User messages may
+    carry ``images`` for vision models.
     """
 
     role: str
@@ -32,6 +47,12 @@ class LLMMessage:
     tool_calls: list[ToolCall] = field(default_factory=list)
     name: str | None = None  # tool name, for role == "tool"
     tool_call_id: str | None = None  # for role == "tool": the ToolCall.id it answers
+    images: list[Image] = field(default_factory=list)  # for role == "user": attached pictures
+
+
+def has_images(messages: list[LLMMessage]) -> bool:
+    """True if any message still carries a picture (backends use this to pick a vision model)."""
+    return any(m.images for m in messages)
 
 
 class LLMBackend(ABC):

@@ -82,11 +82,13 @@ default shown.
 | `llm.ollama.model` | string | `llama3.1` | Model name. **Must support tool calling** (e.g. `llama3.1`, `qwen2.5`, `mistral-nemo`). |
 | `llm.ollama.options` | map | `{}` | Passed straight to Ollama's `options` (e.g. `temperature`, `num_ctx`, `top_p`). See Ollama docs. |
 | `llm.ollama.request_timeout` | float | `120.0` | Per-request timeout in seconds (generation can be slow on modest hardware). One transient connection blip is retried once. |
+| `llm.ollama.vision_model` | str | `""` | Model to use for any request whose conversation still holds a picture. `""` = always use `model`, which then must see pictures itself. See [Reference → orchestrator loop](REFERENCE.md#the-orchestrator-loop). |
 | `llm.openai.host` | string | `http://localhost:8080` | Base URL of an OpenAI-style server (`/v1/chat/completions`), e.g. llama.cpp's `llama-server`. Used when `llm.backend: openai`. |
 | `llm.openai.model` | string | `""` | Model name or alias to request. Empty sends none (a single-model server ignores it). |
 | `llm.openai.options` | map | `{}` | Extra request fields sent as-is, e.g. `temperature`, `max_tokens`, `chat_template_kwargs: {enable_thinking: false}`. |
 | `llm.openai.request_timeout` | float | `120.0` | Per-request timeout in seconds. A shared server may make a request wait its turn; raise this if so. |
 | `llm.openai.wait_for_server` | float | `60.0` | Seconds to keep retrying while the server is unreachable (restarting) or answers 503 (loading its model). |
+| `llm.openai.vision_model` | str | `""` | Model to use for any request whose conversation still holds a picture. `""` = always use `model`. With llama.cpp's router mode this can be a second entry of the same weights with `mmproj` added, so the vision projector only loads when a picture arrives. The first picture then waits for the model switch. |
 
 ### `agent`
 
@@ -94,6 +96,7 @@ default shown.
 |---|---|---|---|
 | `agent.system_prompt` | string | `"You are RemoteToolbox, a helpful self-hosted assistant."` | Prepended to every conversation. Keep it short and concrete; it steers tool use. |
 | `agent.history_limit` | int | `20` | Messages kept per chat (in memory). Older messages drop off; trimming never leaves a dangling `tool` message first. |
+| `agent.image_keep_turns` | int | `3` | How many user turns a picture stays attached, counting its own (minimum 1), so follow-up questions can still see it. After that it is swapped for a short text note and requests go back to the normal model. See [Reference → orchestrator loop](REFERENCE.md#the-orchestrator-loop). |
 | `agent.max_tool_rounds` | int | `6` | Max tool-call → result → model rounds per user message before a forced final answer. Backend-neutral. See [Reference → orchestrator loop](REFERENCE.md#the-orchestrator-loop). |
 
 ### `tools`

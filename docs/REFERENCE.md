@@ -204,6 +204,12 @@ class LLMBackend(ABC):
 - `chat()` returns the assistant's next message, which **may contain
   `tool_calls`**. `tools` are OpenAI/Ollama-format specs (or `None` when no tools
   are available, or on the forced final round).
+- **Pictures:** a user message may carry `images` (see
+  [`LLMMessage`](#llmmessage--toolcall)). A backend sends them in its wire format,
+  and should use its `vision_model` (if set) for any request where
+  `has_images(messages)` is true, otherwise its normal `model`. The shipped backends do both:
+  - OpenAI-style: `image_url` content parts with base64 `data:` URLs, placed before the text.
+  - Ollama: a base64 `images` list on the message.
 - **Register** a new backend in two places (same pattern as a chat adapter):
   1. add a branch to `llm/__init__.py:build_backend` returning your class;
   2. add a settings sub-block to `LLMConfig` in
@@ -235,12 +241,23 @@ class ToolCall:
     arguments: dict
 
 @dataclass
+class Image:
+    data: bytes               # raw picture bytes; backends base64-encode them
+    mime_type: str = "image/jpeg"
+
+@dataclass
 class LLMMessage:
     role: str                 # "system" | "user" | "assistant" | "tool"
     content: str = ""
     tool_calls: list[ToolCall] = field(default_factory=list)
     name: str | None = None   # tool name, when role == "tool"
+    tool_call_id: str | None = None  # the ToolCall.id a "tool" message answers
+    images: list[Image] = field(default_factory=list)  # pictures on a "user" message
+
+def has_images(messages: list[LLMMessage]) -> bool: ...  # any picture still attached?
 ```
+
+`Image`'s `repr` shows only the type and size, so pictures never end up in logs.
 
 ---
 
@@ -256,7 +273,7 @@ Orchestrator(
     llm,            # an LLMBackend (the parameter is `llm`, not `backend`)
     toolset,        # a Toolset (from load_tools)
     agent_config,   # config.agent (AgentConfig: system_prompt, history_limit,
-                    #               max_tool_rounds) — backend-neutral
+                    #               max_tool_rounds, image_keep_turns) — backend-neutral
 )
 ```
 
@@ -273,20 +290,25 @@ Orchestrator(
 One public method drives everything:
 
 ```python
-async def handle(chat_id: str, user_text: str) -> str
+async def handle(chat_id: str, user_text: str, images: list[Image] | None = None) -> str
 ```
 
 Algorithm:
 
-1. Append the user message to that `chat_id`'s in-memory history.
-2. Build `messages = [system_prompt, *history]`.
-3. Loop up to `max_tool_rounds + 1` times:
+1. Append the user message (with any `images`) to that `chat_id`'s in-memory history.
+2. **Retire old pictures:** a picture stays attached for `agent.image_keep_turns`
+   user turns, counting its own. After that its bytes are dropped and its message text is
+   prefixed with `IMAGE_RETIRED_NOTE` ("[Picture sent here earlier; no longer
+   attached. …]"). The assistant's reply about the picture stays in history as its
+   description. Once no picture is attached, backends go back to their normal model.
+3. Build `messages = [system_prompt, *history]`.
+4. Loop up to `max_tool_rounds + 1` times:
    - Ask the backend with the tool list.
    - Append the reply to history.
    - **No `tool_calls`** → trim history, return `reply.content`.
    - Otherwise run each tool call via `Toolset.call`, append each result as a
      `tool` message, and loop.
-4. If the round budget is exhausted, make **one final call with `tools=None`**
+5. If the round budget is exhausted, make **one final call with `tools=None`**
    to force a text answer, and return that.
 
 Other methods:
@@ -326,6 +348,13 @@ class ChatAdapter(ABC):
   sessions) live on the right loop. (See `telegram.py`'s `post_init` for the
   "library owns the loop" pattern.)
 - Register a new adapter in `chat/__init__.py:build_adapter`.
+- **Pictures (optional):** pass them as `handle(chat_id, text, images=[Image(...)])`.
+  Check them first with the helpers in
+  [`chat/images.py`](../src/remotetoolbox/chat/images.py):
+  - `to_image(data)` / `load_image_file(path)` check the first bytes (JPEG, PNG, GIF, BMP) and the 10 MB cap.
+  - On a refusal they return a readable reason instead of an `Image`.
+  - Accept at most `MAX_IMAGES_PER_MESSAGE` (4) pictures per message.
+  - Log a note such as `[1 picture] caption` to transcripts, never the bytes.
 - **Mind platform message limits.** Telegram rejects messages over 4,096 chars;
   the adapter splits replies and outbound `notify` sends into chunks (preferring
   newline boundaries) via `_chunks()`. A new adapter should do the equivalent for
@@ -405,6 +434,11 @@ for the text you saw.)
 | `Telegram adapter selected but TELEGRAM_BOT_TOKEN is empty. …` | `chat/telegram.py` | `adapter: telegram` but no token. Set `TELEGRAM_BOT_TOKEN` in `.env`. |
 | `RTB_ALLOWED_USERS is empty: the bot will refuse EVERYONE. …` (warning) | `chat/telegram.py` | The bot starts but rejects all users. Add your numeric Telegram ID to `RTB_ALLOWED_USERS`. |
 | `⛔ Not authorized.` (to the user) | `chat/telegram.py` | The sender's ID isn't in the allowlist. |
+| `I can only read <formats> pictures. Try sending it as a photo.` (to the user) | `chat/images.py` | The picture's first bytes aren't a supported format (e.g. HEIC or WebP sent as a file). Send it as a Telegram photo instead (Telegram converts it to JPEG). |
+| `That picture is too large (<n> MB; limit 10 MB).` (to the user) | `chat/images.py`, `chat/telegram.py` | Over `MAX_IMAGE_BYTES`. Send it as a photo (compressed) instead of a file. |
+| `I couldn't download that picture from Telegram (…).` (to the user) | `chat/telegram.py` | Telegram's file download failed (network, or over its 20 MB bot limit). Try again. |
+| `I only look at the first <n> pictures of an album.` (to the user) | `chat/telegram.py` | The album had more than `MAX_IMAGES_PER_MESSAGE`. The rest were skipped. |
+| `Model server returned <code>: <body>` | `llm/openai.py` | The OpenAI-style server answered with an HTTP error; the body says why. After a picture, a 500 about image input means it reached a model with no vision support. Set `llm.openai.vision_model` (or `llm.ollama.vision_model`) to a vision model, or load the model's projector (llama.cpp `--mmproj`). |
 | `Duplicate tool name '<x>' (already defined by …).` | `registry.py` | Two tools share a name. Rename one or pass `name=` to disambiguate. |
 | `MCP servers configured but the 'mcp' package is not installed. Run: pip install -e ".[mcp]"` | `tooling/mcp_client.py` | You set `tools.mcp_servers` without the extra. Install it. |
 | `Tools directory <dir> does not exist (skipping).` (warning) | `tooling/loader.py` | A path in `tools.paths` is missing. Create it or fix the path. |

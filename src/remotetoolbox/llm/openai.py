@@ -3,12 +3,14 @@ calling, such as llama.cpp's ``llama-server``.
 
 Differences from the Ollama wire format that matter here: tool-call arguments
 travel as a JSON *string*, and each tool result names the call it answers with
-``tool_call_id``.
+``tool_call_id``. Pictures travel as ``image_url`` content parts holding a base64
+``data:`` URL (the format llama.cpp's server accepts for vision models).
 """
 
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import logging
 import time
@@ -18,7 +20,7 @@ from typing import Any
 import httpx
 
 from ..config import OpenAIConfig
-from .base import LLMBackend, LLMMessage, ToolCall
+from .base import LLMBackend, LLMMessage, ToolCall, has_images
 
 log = logging.getLogger(__name__)
 
@@ -41,8 +43,9 @@ class OpenAIBackend(LLMBackend):
             "messages": [self._to_wire(m) for m in messages],
             "stream": False,
         }
-        if self.config.model:
-            payload["model"] = self.config.model
+        model = self._model_for(messages)
+        if model:
+            payload["model"] = model
         if tools:
             payload["tools"] = [{"type": "function", **t} if "type" not in t else t for t in tools]
 
@@ -72,11 +75,31 @@ class OpenAIBackend(LLMBackend):
             except httpx.HTTPError as exc:
                 raise RuntimeError(f"Could not reach the model server at {self.config.host}: {exc}") from exc
 
+    def _model_for(self, messages: list[LLMMessage]) -> str:
+        """The vision model while a picture is in the conversation, else the normal one."""
+        if self.config.vision_model and has_images(messages):
+            return self.config.vision_model
+        return self.config.model
+
     # --- translation ---------------------------------------------------------
 
     @staticmethod
     def _to_wire(msg: LLMMessage) -> dict[str, Any]:
-        wire: dict[str, Any] = {"role": msg.role, "content": msg.content}
+        content: str | list[dict[str, Any]] = msg.content
+        if msg.images:
+            content = [
+                {
+                    "type": "image_url",
+                    "image_url": {
+                        "url": f"data:{img.mime_type};base64,"
+                        + base64.b64encode(img.data).decode("ascii")
+                    },
+                }
+                for img in msg.images
+            ]
+            if msg.content:
+                content.append({"type": "text", "text": msg.content})
+        wire: dict[str, Any] = {"role": msg.role, "content": content}
         if msg.role == "tool":
             if msg.tool_call_id:
                 wire["tool_call_id"] = msg.tool_call_id
