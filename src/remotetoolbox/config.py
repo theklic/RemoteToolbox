@@ -121,6 +121,9 @@ class ToolTypeConfig(_Strict):
 
     # Told to the model above the list of this type's tools ("" = just list them).
     guidance: str = ""
+    # Ask the user before running this type's tools (a tool can override with
+    # @tool(confirm=...)). Enforced by the orchestrator, not left to the model.
+    confirm: bool = False
 
 
 class ToolsConfig(_Strict):

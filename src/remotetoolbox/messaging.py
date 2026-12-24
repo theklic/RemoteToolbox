@@ -143,7 +143,8 @@ def notify_agent(prompt: str, to: str | int | None = None, *, share_history: boo
     assert send is not None
 
     async def _run() -> None:
-        reply = await orchestrator.handle(convo_id, prompt)
+        # Nobody typed this prompt, so it can neither ask for nor give approval.
+        reply = await orchestrator.handle(convo_id, prompt, interactive=False)
         await send(reply, target)
 
     return _schedule(_run)

@@ -172,7 +172,9 @@ class TelegramAdapter(ChatAdapter):
                 user_id=user.id if user else None,
             )
             await ctx.bot.send_chat_action(chat_id=chat.id, action="typing")
-            reply = await self.orchestrator.handle(chat_id, text, images)
+            msg = update.effective_message
+            sent_at = msg.date.timestamp() if msg and msg.date else None
+            reply = await self.orchestrator.handle(chat_id, text, images, sent_at=sent_at)
             self.transcript.record(chat_id, "out", reply)
             await _send_reply(update, reply)
 

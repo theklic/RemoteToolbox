@@ -141,9 +141,50 @@ hand.
 - A tool has at most one type. Tools without one aren't mentioned in that section,
   but the model can still call them.
 - A type that isn't in `tools.types` logs a warning, and the tool still works as
-  untyped.
+  untyped. The one exception is [asking first](#asking-first).
 - Tools from external MCP servers are always untyped.
-- Guidance is advice to the model, not enforcement. Put hard limits in the tool's code.
+- Guidance is advice to the model, not enforcement. To make sure a tool can't run
+  without your say-so, use `confirm`, below.
+
+### Asking first
+
+Add `confirm: true` to a type and its tools won't run until the user says yes:
+
+```yaml
+tools:
+  types:
+    garden:
+      guidance: These control real sprinklers. Check the forecast first.
+      confirm: true
+```
+
+> **You:** water the roses for ten minutes
+> **Bot:** Run this?
+> • water_zone(zone="roses", minutes=10)
+>
+> Reply yes to go ahead. Any other reply cancels.
+
+RemoteToolbox writes that question from the actual call, and code holds the call
+back, so the model can't skip it or misdescribe it.
+
+One tool can differ from its type, and a tool with no type can ask too:
+
+```python
+@tool(type="garden", confirm=False, description="Read the soil sensor.")
+def soil_moisture() -> str: ...
+
+@tool(confirm=True, description="Delete a saved note.")
+def delete_note(title: str) -> str: ...
+```
+
+- Only `yes` or `y` approves. Anything else cancels, and the model then sees your
+  message as usual, so "no, the tulips" works.
+- A question can be approved for 10 minutes.
+- If the model wants several such calls at once, one question lists them all.
+- Automatic messages (`notify_agent`) have nobody to ask, so these tools are refused
+  there. A plain Python call from your own tool code is never asked about.
+- If a tool names a type that isn't in `tools.types` and any of your types uses
+  `confirm`, the tool asks. A misspelled type can't quietly turn the question off.
 
 ## Async tools
 

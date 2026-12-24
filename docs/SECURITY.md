@@ -77,8 +77,10 @@ input. So:
   could land in your logs. Keep secrets in `.env`.
 - **Prompt injection is possible.** If a tool returns attacker-controlled text
   (e.g. the contents of a web page or an email), the model may be influenced by
-  it. Keep high-impact tools out of reach of such flows, or require explicit
-  confirmation patterns you build into the tool.
+  it. Keep high-impact tools out of reach of such flows, or mark them
+  `confirm` so nothing runs until you approve the exact call in chat. See
+  [Asking first](WRITING_TOOLS.md#asking-first). In a group chat, any allowlisted
+  user can approve. Tools from external MCP servers can't be marked.
 - **The model runs locally**, so your prompts and tool data don't leave your
   network — but the **chat transport does** (Telegram's servers see message
   text). Don't send anything to the bot you wouldn't put in a Telegram chat.

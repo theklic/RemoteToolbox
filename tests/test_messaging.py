@@ -69,7 +69,7 @@ class _RecordingOrchestrator:
     def __init__(self) -> None:
         self.handled: list[str] = []  # chat_ids the agent ran under
 
-    async def handle(self, chat_id: str, prompt: str) -> str:
+    async def handle(self, chat_id: str, prompt: str, *, interactive=True) -> str:
         self.handled.append(chat_id)
         return f"digest for {chat_id}: {prompt.upper()}"
 

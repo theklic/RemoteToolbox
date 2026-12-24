@@ -30,6 +30,7 @@ class ToolSpec:
     is_async: bool = False
     source: str = field(default="", compare=False)  # file it was loaded from
     type: str = ""  # name of a user-defined type (config: tools.types); "" = untyped
+    confirm: bool | None = None  # ask the user before running; None = whatever the type says
 
     def to_ollama_tool(self) -> dict[str, Any]:
         """Render in the OpenAI/Ollama ``tools`` format."""
@@ -165,6 +166,7 @@ def tool(
     description: str | None = None,
     parameters: dict[str, Any] | None = None,
     type: str | None = None,
+    confirm: bool | None = None,
 ) -> Callable[..., Any]:
     """Register a function as a tool the agent can call.
 
@@ -183,6 +185,8 @@ def tool(
             (use when your signature can't be expressed with simple type hints).
         type: Optional name of a tool type you defined in ``tools.types``. The
             framework has no built-in types and gives no name special meaning.
+        confirm: True = the user must approve each call in chat before it runs;
+            False = never ask. Leave unset to follow the tool's type.
 
     The original function is returned unchanged, so it stays normally callable.
     """
@@ -196,6 +200,7 @@ def tool(
             func=func,
             is_async=inspect.iscoroutinefunction(func),
             type=type or "",
+            confirm=confirm,
         )
         if tool_name in REGISTRY:
             existing = REGISTRY[tool_name]

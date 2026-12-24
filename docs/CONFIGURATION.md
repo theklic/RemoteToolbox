@@ -107,6 +107,7 @@ default shown.
 | `tools.call_timeout` | float | `60.0` | Seconds before a single tool call is abandoned (`0` = no limit). Stops one hung tool from wedging a chat. See [Reference → Toolset](REFERENCE.md#toolset). |
 | `tools.types` | map | `{}` | Your own tool types, by name. None are built in and the names mean nothing special to the framework. Tools join one with `@tool(type="<name>")`. See [Writing tools → Tool types](WRITING_TOOLS.md#tool-types-optional). |
 | `tools.types.<name>.guidance` | string | `""` | What to tell the model about using this type's tools, in your words. Added to the system prompt above the list of that type's loaded tools. |
+| `tools.types.<name>.confirm` | bool | `False` | Ask the user in chat before running this type's tools. Enforced in code. A tool can override it with `@tool(confirm=...)`. See [Writing tools → Asking first](WRITING_TOOLS.md#asking-first). |
 | `tools.mcp_servers` | list | `[]` | External MCP servers to connect (optional; needs the `mcp` extra). |
 | `tools.mcp_servers[].name` | string | — | Label for the server (required). |
 | `tools.mcp_servers[].command` | string | — | Executable to launch (required), e.g. `npx`. |

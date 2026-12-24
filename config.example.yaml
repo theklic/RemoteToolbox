@@ -68,6 +68,7 @@ tools:
   # types:
   #   <name>:
   #     guidance: How the model should treat this type's tools, in your words.
+  #     confirm: true       # ask you in chat before running this type's tools
   # Optional: connect to existing external MCP servers. See docs/WRITING_TOOLS.md.
   # mcp_servers:
   #   - name: filesystem

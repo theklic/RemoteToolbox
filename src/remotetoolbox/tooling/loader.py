@@ -27,6 +27,11 @@ log = logging.getLogger(__name__)
 
 _TYPES_INTRO = "Some of your tools are grouped by type. Follow each type's guidance when using its tools."
 
+_CONFIRM_NOTE = (
+    "When a call needs the user's approval they are asked automatically, "
+    "so call the tool without asking first."
+)
+
 
 @dataclass
 class Toolset:
@@ -43,6 +48,22 @@ class Toolset:
     def names(self) -> list[str]:
         return list(self.specs)
 
+    def needs_confirm(self, name: str) -> bool:
+        """Whether the user must approve a call to this tool before it runs.
+
+        The tool's own ``confirm`` wins, then its type's. A tool naming a type the
+        config doesn't define is asked about if any type uses ``confirm``, so a
+        misspelled or renamed type can't quietly switch the question off.
+        """
+        spec = self.specs.get(name)
+        if spec is None:
+            return False
+        if spec.confirm is not None:
+            return spec.confirm
+        if spec.type and spec.type not in self.types:
+            return any(cfg.confirm for cfg in self.types.values())
+        return bool(spec.type) and self.types[spec.type].confirm
+
     def type_instructions(self) -> str:
         """The system-prompt section grouping loaded tools by user-defined type.
 
@@ -57,6 +78,8 @@ class Toolset:
             lines = [f"Type: {type_name}"]
             if cfg.guidance.strip():
                 lines.append(f"Guidance: {cfg.guidance.strip()}")
+            if any(self.needs_confirm(n) for n in names):
+                lines.append(_CONFIRM_NOTE)
             lines.append(f"Tools: {', '.join(names)}")
             blocks.append("\n".join(lines))
         if not blocks:

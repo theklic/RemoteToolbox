@@ -35,6 +35,7 @@ def tool(
     description: str | None = None,
     parameters: dict | None = None,
     type: str | None = None,
+    confirm: bool | None = None,
 ): ...
 ```
 
@@ -44,6 +45,7 @@ def tool(
 | `description` | first line of the docstring | One-line summary the model reads to decide whether to call it. |
 | `parameters` | auto-generated from the signature | Explicit JSON Schema (`object`) to bypass auto-generation. |
 | `type` | untyped | Name of a type you defined in `tools.types`. See [Tool types](WRITING_TOOLS.md#tool-types-optional). |
+| `confirm` | follow the type | `True` = the user must approve each call in chat; `False` = never ask. See [Asking first](WRITING_TOOLS.md#asking-first). |
 
 Behavior:
 
@@ -127,6 +129,7 @@ the rest of the system uses.
 | `is_async` | bool | `True` if `func` is a coroutine function. |
 | `source` | str | Where it came from (e.g. `mcp:<server>`); not used for equality. |
 | `type` | str | Name of a user-defined tool type; `""` = untyped. Not sent in the `tools` entry. |
+| `confirm` | bool \| None | The tool's own setting; `None` = follow the type. |
 
 Method: `to_ollama_tool()` → renders the OpenAI/Ollama `tools` entry:
 `{"type": "function", "function": {"name", "description", "parameters"}}`.
@@ -167,6 +170,7 @@ loaded `ToolSpec`s and knows how to call them.
 |---|---|---|
 | `ollama_tools()` | `list[dict]` | All tools in Ollama format (passed to the backend). |
 | `names()` | `list[str]` | Loaded tool names. |
+| `needs_confirm(name)` | `bool` | Whether the user must approve the call. The tool's `confirm`, else its type's. An undefined type counts as `True` if any type uses `confirm`. |
 | `type_instructions()` | `str` | System-prompt section grouping loaded tools by `tools.types`, in config order. `""` if no loaded tool has a defined type. |
 | `await call(name, arguments)` | `str` | Invoke a tool; **always returns a string**. |
 | `await aclose()` | — | Releases MCP sessions if any. |
@@ -294,11 +298,19 @@ Orchestrator(
 One public method drives everything:
 
 ```python
-async def handle(chat_id: str, user_text: str, images: list[Image] | None = None) -> str
+async def handle(chat_id: str, user_text: str, images: list[Image] | None = None, *,
+                 interactive: bool = True, sent_at: float | None = None) -> str
 ```
+
+- `interactive=False`: a prompt no person typed (`notify_agent`). Tools that need
+  approval are refused, and the prompt can't approve anything.
+- `sent_at`: when the user sent the message (epoch seconds), if known. A "yes" sent
+  before the question was asked doesn't approve it.
 
 Algorithm:
 
+0. **If tool calls are waiting for approval:** `yes` or `y` within 10 minutes runs them and
+   continues at step 4. Anything else records them as not approved and carries on.
 1. Append the user message (with any `images`) to that `chat_id`'s in-memory history.
 2. **Retire old pictures:** a picture stays attached for `agent.image_keep_turns`
    user turns, counting its own. After that its bytes are dropped and its message text is
@@ -311,6 +323,8 @@ Algorithm:
    - Ask the backend with the tool list.
    - Append the reply to history.
    - **No `tool_calls`** → trim history, return `reply.content`.
+   - Calls where `Toolset.needs_confirm` is true are held, and the turn ends with a
+     "Run this?" question showing the exact calls.
    - Otherwise run each tool call via `Toolset.call`, append each result as a
      `tool` message, and loop.
 5. If the round budget is exhausted, make **one final call with `tools=None`**
@@ -383,6 +397,7 @@ notify_agent(prompt: str, to: str | int | None = None, *, share_history: bool = 
 - `notify_agent` runs the prompt in a **separate** conversation
   (id `"<to>#proactive"`) so a scheduled digest doesn't pollute or get confused by
   the user's interactive history. Pass `share_history=True` to share it instead.
+  Either way, tools that need approval are refused, since nobody is there to ask.
 - `to` defaults to the adapter's default chat (Telegram: the **first id listed in
   `allowed_users`** — config order, not set order; console: `"console"`). Missing
   target → `RuntimeError`.

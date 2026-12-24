@@ -22,6 +22,10 @@ class ChatAdapter(ABC):
 - Per conversation, call `await self.orchestrator.handle(chat_id, text)` and send
   the returned string back to the user. Use a stable `chat_id` per
   conversation/user so histories don't mix.
+- Approval questions for `confirm` tools need nothing from you: the question is an
+  ordinary reply, and the user's next message answers it. If your platform gives
+  message times, pass `sent_at=<epoch seconds>` so a "yes" typed before the question
+  doesn't count.
 - Optionally support a reset command via `self.orchestrator.reset(chat_id)`.
 - Optionally accept **pictures**: `handle(chat_id, text, images=[...])`. Build each
   `Image` with `to_image(data)` from
