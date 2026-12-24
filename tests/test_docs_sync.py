@@ -48,7 +48,8 @@ def _iter_leaf_fields(model: type[pydantic.BaseModel], prefix: str = "") -> Iter
 
     Nested models recurse; a list-of-model field yields the container path *and*
     its children with a ``[]`` segment (matching how the doc writes them, e.g.
-    ``tools.mcp_servers[].name``).
+    ``tools.mcp_servers[].name``). A dict-of-model field does the same with a
+    ``<name>`` segment (``tools.types.<name>.guidance``).
     """
     for fname, field in model.model_fields.items():
         ann = field.annotation
@@ -63,6 +64,13 @@ def _iter_leaf_fields(model: type[pydantic.BaseModel], prefix: str = "") -> Iter
             if args and isinstance(args[0], type) and issubclass(args[0], pydantic.BaseModel):
                 yield path, _default_of(field)               # the container
                 yield from _iter_leaf_fields(args[0], prefix=path + "[].")
+                continue
+
+        if get_origin(ann) is dict:
+            value_type = get_args(ann)[1]
+            if isinstance(value_type, type) and issubclass(value_type, pydantic.BaseModel):
+                yield path, _default_of(field)               # the container
+                yield from _iter_leaf_fields(value_type, prefix=path + ".<name>.")
                 continue
 
         yield path, _default_of(field)

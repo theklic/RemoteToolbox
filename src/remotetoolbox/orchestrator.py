@@ -135,7 +135,11 @@ class Orchestrator:
                 msg.content = f"{IMAGE_RETIRED_NOTE} {msg.content}".rstrip()
 
     def _build_messages(self, history: list[LLMMessage]) -> list[LLMMessage]:
-        system = LLMMessage(role="system", content=self.agent.system_prompt)
+        prompt = self.agent.system_prompt
+        type_instructions = self.toolset.type_instructions()
+        if type_instructions:
+            prompt = f"{prompt.rstrip()}\n\n{type_instructions}".lstrip()
+        system = LLMMessage(role="system", content=prompt)
         return [system, *history]
 
     def _trim(self, history: list[LLMMessage]) -> None:

@@ -29,6 +29,7 @@ class ToolSpec:
     func: Callable[..., Any]
     is_async: bool = False
     source: str = field(default="", compare=False)  # file it was loaded from
+    type: str = ""  # name of a user-defined type (config: tools.types); "" = untyped
 
     def to_ollama_tool(self) -> dict[str, Any]:
         """Render in the OpenAI/Ollama ``tools`` format."""
@@ -163,6 +164,7 @@ def tool(
     name: str | None = None,
     description: str | None = None,
     parameters: dict[str, Any] | None = None,
+    type: str | None = None,
 ) -> Callable[..., Any]:
     """Register a function as a tool the agent can call.
 
@@ -179,6 +181,8 @@ def tool(
             line of the docstring.
         parameters: Provide an explicit JSON schema to bypass auto-generation
             (use when your signature can't be expressed with simple type hints).
+        type: Optional name of a tool type you defined in ``tools.types``. The
+            framework has no built-in types and gives no name special meaning.
 
     The original function is returned unchanged, so it stays normally callable.
     """
@@ -191,6 +195,7 @@ def tool(
             parameters=parameters or build_parameters_schema(func),
             func=func,
             is_async=inspect.iscoroutinefunction(func),
+            type=type or "",
         )
         if tool_name in REGISTRY:
             existing = REGISTRY[tool_name]

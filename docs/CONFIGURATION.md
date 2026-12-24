@@ -105,6 +105,8 @@ default shown.
 |---|---|---|---|
 | `tools.paths` | list[string] | `["./tools"]` | Directories scanned **recursively** for `@tool` functions. `~` is expanded; may point at a separate tools repo anywhere on disk (see [Managing Tools](MANAGING_TOOLS.md)). Hidden/vendored dirs are skipped — see [Reference → tool discovery](REFERENCE.md#tool-discovery-rules). |
 | `tools.call_timeout` | float | `60.0` | Seconds before a single tool call is abandoned (`0` = no limit). Stops one hung tool from wedging a chat. See [Reference → Toolset](REFERENCE.md#toolset). |
+| `tools.types` | map | `{}` | Your own tool types, by name. None are built in and the names mean nothing special to the framework. Tools join one with `@tool(type="<name>")`. See [Writing tools → Tool types](WRITING_TOOLS.md#tool-types-optional). |
+| `tools.types.<name>.guidance` | string | `""` | What to tell the model about using this type's tools, in your words. Added to the system prompt above the list of that type's loaded tools. |
 | `tools.mcp_servers` | list | `[]` | External MCP servers to connect (optional; needs the `mcp` extra). |
 | `tools.mcp_servers[].name` | string | — | Label for the server (required). |
 | `tools.mcp_servers[].command` | string | — | Executable to launch (required), e.g. `npx`. |

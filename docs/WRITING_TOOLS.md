@@ -108,6 +108,43 @@ def set_timer(minutes: int, label: str = "timer") -> str:
     ...
 ```
 
+## Tool types (optional)
+
+You can sort your tools into types and tell the model how to treat each one.
+**You define the types**: none are built in, and the names mean nothing special to
+the framework. Skip this entirely and your tools work as they always have.
+
+Define them in `config.yaml`, with whatever names and wording suit your tools:
+
+```yaml
+tools:
+  types:
+    garden:
+      guidance: These control real sprinklers. Check the forecast first.
+    recipes:
+      guidance: Search these before suggesting a meal of your own.
+```
+
+Then name one on each tool that belongs to it:
+
+```python
+@tool(type="garden", description="Water one zone of the garden.")
+def water_zone(zone: str, minutes: int) -> str:
+    ...
+```
+
+At startup the loaded tools are grouped by type and added to the end of the system
+prompt with your guidance, so you don't have to keep a list of tool names there by
+hand.
+
+- `guidance` is optional; without it the type's tools are just listed together.
+- A tool has at most one type. Tools without one aren't mentioned in that section,
+  but the model can still call them.
+- A type that isn't in `tools.types` logs a warning, and the tool still works as
+  untyped.
+- Tools from external MCP servers are always untyped.
+- Guidance is advice to the model, not enforcement. Put hard limits in the tool's code.
+
 ## Async tools
 
 Just declare `async def` — the orchestrator awaits it. Sync tools are
