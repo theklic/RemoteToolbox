@@ -62,6 +62,12 @@ tools:
     - ./tools
   # Seconds before a single tool call is abandoned (0 = no limit).
   call_timeout: 60.0
+  # Optional: your own tool types. Pick any names; none are built in. A tool joins
+  # one with @tool(type="<name>"), and the guidance is told to the model.
+  # See docs/WRITING_TOOLS.md.
+  # types:
+  #   <name>:
+  #     guidance: How the model should treat this type's tools, in your words.
   # Optional: connect to existing external MCP servers. See docs/WRITING_TOOLS.md.
   # mcp_servers:
   #   - name: filesystem

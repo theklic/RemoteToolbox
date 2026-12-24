@@ -19,10 +19,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from ..config import ToolsConfig
+from ..config import ToolsConfig, ToolTypeConfig
 from ..registry import REGISTRY, ToolSpec, clear_registry
 
 log = logging.getLogger(__name__)
+
+
+_TYPES_INTRO = "Some of your tools are grouped by type. Follow each type's guidance when using its tools."
 
 
 @dataclass
@@ -32,12 +35,33 @@ class Toolset:
     specs: dict[str, ToolSpec] = field(default_factory=dict)
     call_timeout: float | None = None  # seconds; None/0 = no limit
     _mcp: Any = None  # optional MCPManager, lazily created
+    types: dict[str, ToolTypeConfig] = field(default_factory=dict)  # user-defined, by name
 
     def ollama_tools(self) -> list[dict[str, Any]]:
         return [spec.to_ollama_tool() for spec in self.specs.values()]
 
     def names(self) -> list[str]:
         return list(self.specs)
+
+    def type_instructions(self) -> str:
+        """The system-prompt section grouping loaded tools by user-defined type.
+
+        Types appear in config order. Types with no loaded tools are left out, as
+        are untyped tools; with nothing to say, returns ``""``.
+        """
+        blocks = []
+        for type_name, cfg in self.types.items():
+            names = [spec.name for spec in self.specs.values() if spec.type == type_name]
+            if not names:
+                continue
+            lines = [f"Type: {type_name}"]
+            if cfg.guidance.strip():
+                lines.append(f"Guidance: {cfg.guidance.strip()}")
+            lines.append(f"Tools: {', '.join(names)}")
+            blocks.append("\n".join(lines))
+        if not blocks:
+            return ""
+        return "\n\n".join([_TYPES_INTRO, *blocks])
 
     async def call(self, name: str, arguments: dict[str, Any]) -> str:
         """Invoke a tool by name and return a string result for the model.
@@ -172,6 +196,20 @@ def _discover_dir(directory: Path) -> None:
             log.exception("Failed to import tool file %s (skipping)", path)
 
 
+def _warn_undefined_types(toolset: Toolset) -> None:
+    """One warning per type that tools name but the config doesn't define."""
+    undefined: dict[str, list[str]] = {}
+    for spec in toolset.specs.values():
+        if spec.type and spec.type not in toolset.types:
+            undefined.setdefault(spec.type, []).append(spec.name)
+    for type_name, names in undefined.items():
+        log.warning(
+            "Tool type %r is not defined in tools.types; treating as untyped: %s",
+            type_name,
+            ", ".join(names),
+        )
+
+
 async def load_tools(config: ToolsConfig) -> Toolset:
     """Scan configured paths (and MCP servers) and return a ready Toolset."""
     clear_registry()
@@ -180,7 +218,7 @@ async def load_tools(config: ToolsConfig) -> Toolset:
         _discover_dir(Path(raw_path).expanduser())
 
     specs = dict(REGISTRY)  # snapshot
-    toolset = Toolset(specs=specs, call_timeout=config.call_timeout)
+    toolset = Toolset(specs=specs, call_timeout=config.call_timeout, types=config.types)
 
     if config.mcp_servers:
         from .mcp_client import MCPManager  # optional dependency
@@ -194,5 +232,6 @@ async def load_tools(config: ToolsConfig) -> Toolset:
             toolset.specs[spec.name] = spec
         toolset._mcp = manager
 
+    _warn_undefined_types(toolset)
     log.info("Loaded %d tool(s): %s", len(toolset.specs), ", ".join(toolset.specs) or "(none)")
     return toolset

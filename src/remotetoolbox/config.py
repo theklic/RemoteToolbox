@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 try:
     from dotenv import load_dotenv
@@ -116,12 +116,30 @@ class MCPServerConfig(_Strict):
     env: dict[str, str] = Field(default_factory=dict)
 
 
+class ToolTypeConfig(_Strict):
+    """Settings for one user-defined tool type."""
+
+    # Told to the model above the list of this type's tools ("" = just list them).
+    guidance: str = ""
+
+
 class ToolsConfig(_Strict):
     paths: list[str] = Field(default_factory=lambda: ["./tools"])
     mcp_servers: list[MCPServerConfig] = Field(default_factory=list)
     # Seconds before a single tool call is abandoned (0 = no limit). Stops one
     # hung tool from wedging a chat (and, since updates are sequential, all chats).
     call_timeout: float = 60.0
+    # User-defined tool types, by name. None are built in and the names carry no
+    # meaning to the framework; a tool joins one with @tool(type="<name>").
+    types: dict[str, ToolTypeConfig] = Field(default_factory=dict)
+
+    @field_validator("types", mode="before")
+    @classmethod
+    def _allow_bare_type_names(cls, value: Any) -> Any:
+        """Let ``types: {notes: }`` (a name with nothing under it) mean "no settings"."""
+        if isinstance(value, dict):
+            return {name: {} if cfg is None else cfg for name, cfg in value.items()}
+        return value
 
 
 class LoggingConfig(_Strict):

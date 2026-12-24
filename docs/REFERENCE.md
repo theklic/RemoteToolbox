@@ -34,6 +34,7 @@ def tool(
     name: str | None = None,
     description: str | None = None,
     parameters: dict | None = None,
+    type: str | None = None,
 ): ...
 ```
 
@@ -42,6 +43,7 @@ def tool(
 | `name` | function name | The tool name shown to the model. **Must be unique** across all loaded tools. |
 | `description` | first line of the docstring | One-line summary the model reads to decide whether to call it. |
 | `parameters` | auto-generated from the signature | Explicit JSON Schema (`object`) to bypass auto-generation. |
+| `type` | untyped | Name of a type you defined in `tools.types`. See [Tool types](WRITING_TOOLS.md#tool-types-optional). |
 
 Behavior:
 
@@ -124,6 +126,7 @@ the rest of the system uses.
 | `func` | callable | The underlying function. |
 | `is_async` | bool | `True` if `func` is a coroutine function. |
 | `source` | str | Where it came from (e.g. `mcp:<server>`); not used for equality. |
+| `type` | str | Name of a user-defined tool type; `""` = untyped. Not sent in the `tools` entry. |
 
 Method: `to_ollama_tool()` → renders the OpenAI/Ollama `tools` entry:
 `{"type": "function", "function": {"name", "description", "parameters"}}`.
@@ -164,6 +167,7 @@ loaded `ToolSpec`s and knows how to call them.
 |---|---|---|
 | `ollama_tools()` | `list[dict]` | All tools in Ollama format (passed to the backend). |
 | `names()` | `list[str]` | Loaded tool names. |
+| `type_instructions()` | `str` | System-prompt section grouping loaded tools by `tools.types`, in config order. `""` if no loaded tool has a defined type. |
 | `await call(name, arguments)` | `str` | Invoke a tool; **always returns a string**. |
 | `await aclose()` | — | Releases MCP sessions if any. |
 
@@ -301,7 +305,8 @@ Algorithm:
    prefixed with `IMAGE_RETIRED_NOTE` ("[Picture sent here earlier; no longer
    attached. …]"). The assistant's reply about the picture stays in history as its
    description. Once no picture is attached, backends go back to their normal model.
-3. Build `messages = [system_prompt, *history]`.
+3. Build `messages = [system, *history]`, where `system` is `agent.system_prompt` plus
+   `Toolset.type_instructions()` when there is any.
 4. Loop up to `max_tool_rounds + 1` times:
    - Ask the backend with the tool list.
    - Append the reply to history.
@@ -442,6 +447,7 @@ for the text you saw.)
 | `Duplicate tool name '<x>' (already defined by …).` | `registry.py` | Two tools share a name. Rename one or pass `name=` to disambiguate. |
 | `MCP servers configured but the 'mcp' package is not installed. Run: pip install -e ".[mcp]"` | `tooling/mcp_client.py` | You set `tools.mcp_servers` without the extra. Install it. |
 | `Tools directory <dir> does not exist (skipping).` (warning) | `tooling/loader.py` | A path in `tools.paths` is missing. Create it or fix the path. |
+| `Tool type '<x>' is not defined in tools.types; treating as untyped: …` (warning) | `tooling/loader.py` | A tool names a type your config doesn't define. Add it under `tools.types`, or fix the spelling. The tool still works. |
 | `Failed to import tool file <path> (skipping)` (logged) | `tooling/loader.py` | A tool file errored on import. Run with `logging.level: DEBUG`; fix the file's import/syntax. |
 | `Error: no tool named '<x>'. Available: …` (to the model) | `tooling/loader.py` | The model called a tool that isn't loaded. Usually a hallucinated name or a file that didn't load. |
 | `Error calling <x>: bad arguments (…)` (to the model) | `tooling/loader.py` | The model passed wrong arguments. Tighten the tool's `description`/types so the schema is clearer. |
